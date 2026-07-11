@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hrlenkompen</title>
+<style>
+  :root{
+    --gruen:#3d7d0f;
+    --schwarz:#000;
+    --creme:#f3edc8;
+    --rot:#f5342b;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  html,body{height:100%;}
+  body{
+    background:var(--gruen);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;
+    color:var(--creme);
+    min-height:100vh;
+    overflow:hidden;
+  }
+  .bühne{
+    position:relative;
+    width:100%;
+    max-width:768px;
+    margin:0 auto;
+    height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+  }
+
+  h1{
+    margin-top:9vh;
+    text-align:center;
+    font-weight:600;
+    font-size:clamp(28px,6.2vw,46px);
+    line-height:1.15;
+    padding:0 6vw;
+  }
+
+  /* ---- Figur ---- */
+  .figur{
+    position:absolute;
+    top:50%;
+    left:50%;
+    transform:translate(-50%,-42%);
+    width:290px;
+    height:560px;
+  }
+  .teil{position:absolute;background:var(--schwarz);}
+
+  .kopf{
+    width:96px;height:96px;border-radius:50%;
+    left:97px;top:0;
+    transform-origin:center bottom;
+  }
+  .rumpf{
+    width:150px;height:180px;
+    left:70px;top:118px;
+  }
+  .arm{
+    width:82px;height:40px;top:126px;
+  }
+  .arm.links{left:-12px;transform-origin:right center;}
+  .arm.rechts{right:-12px;transform-origin:left center;}
+
+  .oberbein{
+    width:34px;height:120px;top:305px;
+  }
+  .oberbein.links{left:78px;transform-origin:top center;}
+  .oberbein.rechts{right:78px;transform-origin:top center;}
+
+  .unterbein{
+    width:34px;height:120px;top:432px;
+  }
+  .unterbein.links{left:78px;transform-origin:top center;}
+  .unterbein.rechts{right:78px;transform-origin:top center;}
+
+  /* ---- Tanz ---- (an .figur.tanzt gebunden, Takt = --beat) */
+  .figur.tanzt{animation:huepf calc(var(--beat)*2) ease-in-out infinite;}
+  @keyframes huepf{
+    0%,100%{transform:translate(-50%,-42%) rotate(-2deg);}
+    50%{transform:translate(-50%,-46%) rotate(2deg);}
+  }
+  .figur.tanzt .kopf{animation:nick var(--beat) ease-in-out infinite;}
+  @keyframes nick{0%,100%{transform:rotate(-6deg);}50%{transform:rotate(6deg);}}
+
+  .figur.tanzt .arm.links{animation:armL var(--beat) ease-in-out infinite;}
+  .figur.tanzt .arm.rechts{animation:armR var(--beat) ease-in-out infinite;}
+  @keyframes armL{0%,100%{transform:rotate(8deg);}50%{transform:rotate(-42deg);}}
+  @keyframes armR{0%,100%{transform:rotate(-8deg);}50%{transform:rotate(42deg);}}
+
+  .figur.tanzt .oberbein.links{animation:beinL var(--beat) ease-in-out infinite;}
+  .figur.tanzt .oberbein.rechts{animation:beinR var(--beat) ease-in-out infinite;}
+  @keyframes beinL{0%,100%{transform:rotate(6deg);}50%{transform:rotate(-6deg);}}
+  @keyframes beinR{0%,100%{transform:rotate(-6deg);}50%{transform:rotate(6deg);}}
+
+  .figur.tanzt .unterbein.links{animation:beinR var(--beat) ease-in-out infinite;}
+  .figur.tanzt .unterbein.rechts{animation:beinL var(--beat) ease-in-out infinite;}
+
+  /* ---- Button ---- */
+  .tanze{
+    position:absolute;
+    left:34px;bottom:52px;
+    background:var(--rot);
+    color:#fff;
+    border:none;
+    border-radius:9px;
+    padding:11px 22px;
+    font-size:20px;
+    font-family:inherit;
+    cursor:pointer;
+    box-shadow:0 2px 6px rgba(0,0,0,.25);
+    transition:transform .08s ease;
+  }
+  .tanze:active{transform:scale(.96);}
+</style>
+</head>
+<body>
+  <div class="bühne">
+    <h1>Hrlenkompen ist ein<br>großartiger Mann.</h1>
+
+    <div class="figur" id="figur" style="--beat:0.5s">
+      <div class="teil kopf"></div>
+      <div class="teil arm links"></div>
+      <div class="teil rumpf"></div>
+      <div class="teil arm rechts"></div>
+      <div class="teil oberbein links"></div>
+      <div class="teil oberbein rechts"></div>
+      <div class="teil unterbein links"></div>
+      <div class="teil unterbein rechts"></div>
+    </div>
+
+    <button class="tanze" id="tanze">Tanze!</button>
+  </div>
+
+<script>
+(function(){
+  const BPM = 120;
+  const beat = 60 / BPM;                 // Sekunden pro Schlag
+  const figur = document.getElementById('figur');
+  const knopf = document.getElementById('tanze');
+  figur.style.setProperty('--beat', beat + 's');
+
+  let ctx = null, master = null, running = false, timer = null, step = 0;
+
+  // Dur-Pentatonik – klingt "poppig" und nie schief
+  const bass  = [130.81,130.81,196.00,164.81];          // C3 C3 G3 E3, je Takt
+  const lead  = [523.25,659.25,587.33,783.99,659.25,587.33,523.25,493.88]; // C5..
+  let barIdx = 0;
+
+  function ton(freq, t, dur, type, gain){
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(gain, t+0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t+dur);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t+dur+0.02);
+  }
+  function kick(t){
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type='sine'; o.frequency.setValueAtTime(150,t);
+    o.frequency.exponentialRampToValueAtTime(50,t+0.12);
+    g.gain.setValueAtTime(0.9,t);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+0.16);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t+0.18);
+  }
+  function hat(t){
+    const b = ctx.createBufferSource();
+    const buf = ctx.createBuffer(1, ctx.sampleRate*0.05, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1);
+    b.buffer=buf;
+    const g=ctx.createGain(); g.gain.setValueAtTime(0.12,t);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+0.04);
+    const hp=ctx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=7000;
+    b.connect(hp); hp.connect(g); g.connect(master); b.start(t); b.stop(t+0.05);
+  }
+
+  function schedule(){
+    const t = ctx.currentTime + 0.06;
+    // Achtel-Step
+    if(step % 2 === 0) kick(t);          // Kick auf jedem Viertel
+    hat(t);                               // Hi-Hat auf jedem Achtel
+    if(step % 8 === 0){                    // Bass zu Taktbeginn
+      ton(bass[barIdx % bass.length], t, beat*2, 'triangle', 0.35);
+    }
+    ton(lead[step % lead.length], t, beat*0.9, 'square', 0.14); // Melodie
+    step++;
+    if(step % 8 === 0) barIdx++;
+  }
+
+  function start(){
+    ctx = new (window.AudioContext||window.webkitAudioContext)();
+    master = ctx.createGain(); master.gain.value = 0.5; master.connect(ctx.destination);
+    step = 0; barIdx = 0;
+    schedule();
+    timer = setInterval(schedule, beat*1000/2);  // alle Achtel
+    figur.classList.add('tanzt');
+    knopf.textContent = 'Stopp';
+    running = true;
+  }
+  function stop(){
+    clearInterval(timer); timer=null;
+    if(ctx){ ctx.close(); ctx=null; }
+    figur.classList.remove('tanzt');
+    knopf.textContent = 'Tanze!';
+    running = false;
+  }
+
+  knopf.addEventListener('click', ()=> running ? stop() : start());
+})();
+</script>
+</body>
+</html>
